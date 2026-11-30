@@ -1,5 +1,11 @@
 # Release log
 
+## 0.5.1 (2026-11-30)
+
+Battery health shows again on macOS 27. The new macOS moved the battery's design capacity and maximum capacity into a nested group in the system registry, so MacMax could not find them and the Battery and Heat card said "Battery: unknown". MacMax now reads those values where macOS 27 puts them, and still reads them where older macOS versions put them. Cycle count, maximum capacity and condition are back on the card.
+
+When a value is missing or does not make sense in both places, the card still says the battery could not be read, rather than showing a guess.
+
 ## 0.5.0 (2026-10-29)
 
 The panel footer can now offer "Star on GitHub". When `gh` is installed and logged in, MacMax asks GitHub once, the first time you open the panel, whether your account has starred MacMax. If it has not, a gold capsule glows at the left of the footer, before the sampler state. One press stars the repository through your own `gh`: the capsule shows "Starring..." with a spinner, then goes away. If the star does not go through, the capsule stays, so you can try again.
