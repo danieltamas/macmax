@@ -23,19 +23,23 @@ public enum BatteryHealthParser {
     /// `properties` is the AppleSmartBattery registry dictionary. A missing or odd required value is "failed", never a guess.
     public static func parse(_ properties: [String: Any], at: Date) -> Reading<BatteryHealth> {
         if let installed = number(properties["BatteryInstalled"]), installed == 0 { return .unavailable(reason: "this Mac has no battery installed") }
-        guard let cycles = integer(properties["CycleCount"]), cycles >= 0,
-              let design = integer(properties["DesignCapacity"]), design > 0 else {
+        // macOS 27 moved the capacity counters into the nested BatteryData dictionary; older releases keep them at the top
+        // level. A top-level key always wins, even when invalid, so a bad value fails closed instead of being replaced.
+        let nested = properties["BatteryData"] as? [String: Any] ?? [:]
+        func value(_ key: String) -> Any? { properties.keys.contains(key) ? properties[key] : nested[key] }
+        guard let cycles = integer(value("CycleCount")), cycles >= 0,
+              let design = integer(value("DesignCapacity")), design > 0 else {
             return .failed(reason: "the battery did not report its cycle count and design capacity")
         }
-        let maximum = integer(properties["MaxCapacity"]).flatMap { $0 > 100 ? $0 : nil }
-        guard let capacity = [integer(properties["NominalChargeCapacity"]), integer(properties["AppleRawMaxCapacity"]), maximum]
+        let maximum = integer(value("MaxCapacity")).flatMap { $0 > 100 ? $0 : nil }
+        guard let capacity = [integer(value("NominalChargeCapacity")), integer(value("AppleRawMaxCapacity")), maximum]
             .compactMap({ $0 }).first(where: { $0 > 0 }) else {
             return .failed(reason: "the battery did not report its current maximum capacity")
         }
         let percent = min(100, max(1, (capacity * 100 + design / 2) / design))
-        let temperature = number(properties["Temperature"]).map { $0 / 100 }.flatMap { (-20 ... 100).contains($0) ? $0 : nil }
-        let failure = number(properties["PermanentFailureStatus"]).map { $0 != 0 } ?? false
-        return .ok(BatteryHealth(cycleCount: cycles, designCycleCount: integer(properties["DesignCycleCount9C"]).flatMap { $0 > 0 ? $0 : nil },
+        let temperature = number(value("Temperature")).map { $0 / 100 }.flatMap { (-20 ... 100).contains($0) ? $0 : nil }
+        let failure = number(value("PermanentFailureStatus")).map { $0 != 0 } ?? false
+        return .ok(BatteryHealth(cycleCount: cycles, designCycleCount: integer(value("DesignCycleCount9C")).flatMap { $0 > 0 ? $0 : nil },
                                  maximumCapacityPercent: percent, temperatureCelsius: temperature,
                                  condition: failure ? .serviceRecommended : .normal), source: "AppleSmartBattery", at: at)
     }
